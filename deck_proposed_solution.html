@@ -286,34 +286,18 @@ h2 em, h1 em { font-style: italic; color: var(--client); }
 
 /* ===========================================
    SLIDE 5 — PENUTUP
-   Checklist open questions (status tersimpan per viewer).
    =========================================== */
 .s5 .frame { flex-direction: row; gap: 90px; }
 .s5 .left { flex: 1 1 0; display: flex; flex-direction: column; }
-.s5 blockquote { font-family: var(--font-display); font-size: 104px; line-height: 1.0; margin-top: 40px; letter-spacing: -0.015em; }
+.s5 blockquote { font-family: var(--font-display); font-size: 168px; line-height: 0.98; margin-top: 70px; letter-spacing: -0.015em; }
 .s5 blockquote em { color: var(--client); }
 .s5 blockquote .strike { position: relative; color: var(--ink-3); }
 .s5 blockquote .strike::after { content: ""; position: absolute; left: -4px; right: -4px; top: 55%; height: 6px; background: var(--internal); transform: scaleX(0); transform-origin: left; transition: transform .8s var(--ease) 1.1s; }
 .slide.visible blockquote .strike::after { transform: scaleX(1); }
-.principles { margin-top: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; margin-bottom: 40px; }
-.principles div { border-top: 1.5px solid var(--ink); padding-top: 16px; font-size: 22px; line-height: 1.4; color: var(--ink-2); }
-.principles b { display: block; font-family: var(--font-mono); font-size: 15px; color: var(--ink); letter-spacing: .1em; margin-bottom: 8px; }
+.principles { margin-top: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 56px; margin-bottom: 40px; }
+.principles div { border-top: 1.5px solid var(--ink); padding-top: 18px; font-size: 27px; line-height: 1.4; color: var(--ink-2); }
+.principles b { display: block; font-family: var(--font-mono); font-size: 18px; color: var(--ink); letter-spacing: .1em; margin-bottom: 8px; }
 
-.s5 .right { width: 720px; background: var(--paper); border: 1.5px solid var(--ink); padding: 36px 40px; display: flex; flex-direction: column; margin-bottom: 30px; }
-.s5 .right h3 { font-family: var(--font-display); font-weight: 400; font-size: 46px; }
-.s5 .right .sub { font-size: 19px; color: var(--ink-2); margin-top: 4px; display: flex; justify-content: space-between; }
-.s5 .right .sub .cnt { font-family: var(--font-mono); color: var(--client); }
-.q { display: grid; grid-template-columns: 34px 1fr; gap: 20px; align-items: start; padding: 34px 0; border-bottom: 1px dashed var(--rule); cursor: pointer; font-size: 23px; line-height: 1.4; user-select: none; }
-.q:first-of-type { margin-top: 18px; }
-.q:last-of-type { border-bottom: none; }
-.s5 .right .q { flex: 1; align-content: center; padding: 20px 0; }
-.q b { display: block; font-size: 27px; color: var(--ink); margin-bottom: 8px; }
-.q span { color: var(--ink-2); }
-.q .box { width: 28px; height: 28px; border: 2px solid var(--ink); margin-top: 4px; display: grid; place-items: center; transition: background .2s; }
-.q .box::after { content: "✓"; color: #fff; font-size: 18px; opacity: 0; }
-.q.done .box { background: var(--client); border-color: var(--client); }
-.q.done .box::after { opacity: 1; }
-.q.done span, .q.done b { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--client); }
 
 /* ===========================================
    DECK CHROME (di luar stage): progress, nomor, nav
@@ -538,13 +522,6 @@ body.editing [data-editable] { outline: 1px dashed rgba(180,88,27,.5); outline-o
         <div class="reveal" style="--d:5"><b>03 · TAGIH YANG DONE</b>Hanya WP Done dengan validation link yang ditagih.</div>
       </div>
     </div>
-    <div class="right reveal-x" style="--d:2">
-      <h3>Keputusan yang dibutuhkan</h3>
-      <div class="sub"><span>Perlu disepakati sebelum eksekusi</span><span class="cnt" id="qCount">0 / 3</span></div>
-      <div class="q" data-q="ac"><i class="box"></i><span><b>Letak acceptance criteria</b>Level story dihapus: acceptance criteria dan nilai bisnis dipindah ke deskripsi WP atau epic?</span></div>
-      <div class="q" data-q="thr"><i class="box"></i><span><b>Ambang peringatan</b>Alarm variance di atas 1,5× dan beda cross-check di atas 30%: dipakai apa adanya atau disesuaikan?</span></div>
-      <div class="q" data-q="merge"><i class="box"></i><span><b>WP lama yang dipecah per orang</b>Saat migrasi, digabung otomatis berdasarkan judul atau ditinjau manual?</span></div>
-    </div>
   </div>
   <div class="slide-foot"><span>Terima kasih</span><span>05 / 05</span></div>
 </section>
@@ -699,21 +676,6 @@ const setStep = k => {
 };
 document.querySelectorAll('.step').forEach(s => s.addEventListener('click', () => setStep(+s.dataset.k)));
 setStep(0);
-
-/* ===========================================
-   SLIDE 5 — checklist open questions (disimpan per viewer)
-   =========================================== */
-const qKey = 'wp-deck-decisions';
-let doneQ = new Set(JSON.parse(store.get(qKey) || '[]'));
-const renderQ = () => {
-    document.querySelectorAll('.q').forEach(q => q.classList.toggle('done', doneQ.has(q.dataset.q)));
-    document.getElementById('qCount').textContent = `${doneQ.size} / 3 disepakati`;
-};
-document.querySelectorAll('.q').forEach(q => q.addEventListener('click', () => {
-    doneQ.has(q.dataset.q) ? doneQ.delete(q.dataset.q) : doneQ.add(q.dataset.q);
-    store.set(qKey, JSON.stringify([...doneQ])); renderQ();
-}));
-renderQ();
 
 /* ===========================================
    INLINE EDITOR — tekan E (atau hover pojok kiri atas), klik teks untuk edit.
