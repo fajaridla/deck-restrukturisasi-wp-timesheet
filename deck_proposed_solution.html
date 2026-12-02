@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Restrukturisasi WP & Timesheet</title>
+
+<!-- Fonts: Instrument Serif (display), Hanken Grotesk (body), JetBrains Mono (angka & kode) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+/* ===========================================
+   THEME TOKENS
+   Ubah warna/typografi seluruh deck dari sini.
+   --client  = semua yang dilihat client (SP, output)
+   --internal= semua yang hanya internal (jam, task)
+   =========================================== */
+:root {
+    --stage-bg: #e7e2d6;
+    --slide-bg: #f5f2ea;
+    --paper: #fbf9f4;
+    --ink: #16202e;
+    --ink-2: #4a5464;
+    --ink-3: #8a909a;
+    --rule: #d9d3c4;
+    --client: #0f6b5c;
+    --client-soft: #dcebe6;
+    --internal: #b4581b;
+    --internal-soft: #f6e3d3;
+    --alert: #b3261e;
+
+    --font-display: 'Instrument Serif', Georgia, serif;
+    --font-body: 'Hanken Grotesk', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+
+    --pad-x: 110px;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===========================================
+   FIXED 16:9 STAGE: MANDATORY BASE STYLES (viewport-base.css)
+   =========================================== */
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-viewport { position: fixed; inset: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; background: var(--slide-bg, #fff); }
+.slide { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; display: block; visibility: hidden; opacity: 0; pointer-events: none; background: var(--slide-bg, #fff); }
+.slide.active, .slide.visible { visibility: visible; opacity: 1; pointer-events: auto; z-index: 1; }
+img, video, canvas, svg { max-width: 100%; max-height: 100%; }
+.deck-controls { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 1000; }
+@media print {
+    html, body { width: 1920px; height: auto; overflow: visible; background: #fff; }
+    .deck-viewport { position: static; overflow: visible; background: #fff; }
+    .deck-stage { position: static; width: auto; height: auto; transform: none !important; background: none; }
+    .slide { position: relative; display: block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important; width: 1920px; height: 1080px; break-after: page; page-break-after: always; }
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .deck-controls { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.2s !important; }
+}
+
+/* ===========================================
+   BASE TYPOGRAPHY & SLIDE FRAME
+   =========================================== */
+body { font-family: var(--font-body); color: var(--ink); -webkit-font-smoothing: antialiased; }
+.slide { transition: opacity .6s var(--ease), visibility .6s; }
+.slide::before { /* garis grid halus sebagai tekstur kertas */
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: linear-gradient(var(--rule) 1px, transparent 1px);
+    background-size: 100% 54px; opacity: .22;
+}
+.frame { position: absolute; inset: 0; padding: 84px var(--pad-x) 96px; display: flex; flex-direction: column; }
+
+.kicker {
+    font-family: var(--font-mono); font-size: 20px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--ink-2); display: flex; align-items: center; gap: 18px;
+}
+.kicker .num { color: var(--internal); font-weight: 600; }
+.kicker .line { width: 60px; height: 2px; background: var(--ink); }
+h1, h2 { font-family: var(--font-display); font-weight: 400; letter-spacing: -0.01em; line-height: 1.02; }
+h2 { font-size: 82px; margin-top: 22px; }
+h2 em, h1 em { font-style: italic; color: var(--client); }
+.lede { font-size: 28px; line-height: 1.45; color: var(--ink-2); max-width: 1250px; margin-top: 20px; }
+.mono { font-family: var(--font-mono); }
+
+/* Footer chrome di dalam slide */
+.slide-foot {
+    position: absolute; left: var(--pad-x); right: var(--pad-x); bottom: 40px;
+    display: flex; justify-content: space-between; font-family: var(--font-mono);
+    font-size: 16px; letter-spacing: .08em; color: var(--ink-3); text-transform: uppercase;
+    border-top: 1px solid var(--rule); padding-top: 16px;
+}
+
+/* ===========================================
+   REVEAL ANIMATIONS (dipicu oleh .visible pada slide aktif)
+   Gunakan style="--d:3" untuk urutan stagger.
+   =========================================== */
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--d, 0) * 90ms + 150ms); }
+.slide.visible .reveal { opacity: 1; transform: none; }
+.reveal-x { opacity: 0; transform: translateX(40px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--d, 0) * 110ms + 200ms); }
+.slide.visible .reveal-x { opacity: 1; transform: none; }
+
+/* ===========================================
+   SLIDE 1 — TITLE
+   =========================================== */
+.s1 .frame { flex-direction: row; gap: 80px; align-items: stretch; }
+.s1 .left { flex: 1 1 0; display: flex; flex-direction: column; justify-content: center; }
+.s1 h1 { font-size: 128px; margin: 34px 0 30px; }
+.s1 .sub { font-size: 32px; line-height: 1.4; color: var(--ink-2); max-width: 900px; }
+.s1 .sub b { color: var(--ink); font-weight: 600; }
+.s1 .meta { margin-top: 56px; display: flex; gap: 48px; }
+.s1 .meta div { font-size: 22px; color: var(--ink-2); }
+.s1 .meta span { display: block; font-family: var(--font-mono); font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 8px; }
+
+.s1 .right { width: 720px; display: flex; flex-direction: column; justify-content: center; position: relative; }
+.stack { position: relative; padding-left: 70px; }
+.stack .lvl {
+    position: relative; background: var(--paper); border: 1.5px solid var(--ink);
+    padding: 24px 30px; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: center;
+    box-shadow: 6px 6px 0 var(--ink);
+    opacity: 0; transform: translateX(60px);
+    transition: opacity .9s var(--ease), transform .9s var(--ease);
+}
+.stack .lvl:nth-child(1) { margin-left: 0; }
+.stack .lvl:nth-child(2) { margin-left: 40px; }
+.stack .lvl:nth-child(3) { margin-left: 80px; border-style: dashed; box-shadow: 6px 6px 0 var(--internal); }
+.stack .lvl:nth-child(4) { margin-left: 120px; border-style: dashed; box-shadow: 6px 6px 0 var(--internal); }
+.slide.visible .stack .lvl { opacity: 1; transform: none; }
+.slide.visible .stack .lvl:nth-child(1) { transition-delay: .5s; }
+.slide.visible .stack .lvl:nth-child(2) { transition-delay: .7s; }
+.slide.visible .stack .lvl:nth-child(3) { transition-delay: .9s; }
+.slide.visible .stack .lvl:nth-child(4) { transition-delay: 1.1s; }
+.stack .lvl b { font-family: var(--font-display); font-size: 40px; white-space: nowrap; font-weight: 400; }
+.stack .lvl i { font-style: normal; font-family: var(--font-mono); font-size: 16px; color: var(--ink-2); }
+.bracket {
+    position: absolute; left: 0; width: 46px; border: 2px solid; border-right: none;
+    font-family: var(--font-mono); font-size: 14px; letter-spacing: .14em; text-transform: uppercase;
+    opacity: 0; transition: opacity .8s ease 1.4s;
+}
+.slide.visible .bracket { opacity: 1; }
+.bracket span { position: absolute; left: -16px; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); white-space: nowrap; }
+.bracket.c { top: 0; height: 196px; border-color: var(--client); color: var(--client); }
+.bracket.n { top: 218px; height: 196px; border-color: var(--internal); color: var(--internal); }
+
+.s1 .facts { display: flex; gap: 0; margin-top: 40px; border-top: 1.5px solid var(--ink); }
+.s1 .facts div { flex: 1; padding: 20px 20px 0 0; }
+.s1 .facts strong { display: block; font-family: var(--font-display); font-size: 52px; font-weight: 400; }
+.s1 .facts small { font-size: 18px; color: var(--ink-2); }
+
+/* ===========================================
+   SLIDE 2 — PAIN POINTS & ROOT CAUSES (interaktif)
+   Klik gejala → akar masalah terkait disorot.
+   =========================================== */
+.s2 h2 { font-size: 72px; white-space: nowrap; }
+.s2 .body { display: grid; grid-template-columns: 640px 1fr; gap: 70px; margin-top: 36px; flex: 1; }
+.col-label { font-family: var(--font-mono); font-size: 17px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 18px; display: flex; justify-content: space-between; }
+.pain {
+    display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
+    background: var(--paper); border: 1.5px solid var(--rule); padding: 26px 30px; margin-bottom: 18px;
+    position: relative; transition: border-color .3s, transform .3s var(--ease), box-shadow .3s;
+}
+.pain:hover { border-color: var(--ink); }
+.pain.on { border-color: var(--alert); box-shadow: 8px 8px 0 var(--alert); transform: translate(-4px, -4px); }
+.pain .t { font-size: 31px; font-weight: 600; line-height: 1.2; }
+.pain .d { font-size: 21px; color: var(--ink-2); margin-top: 8px; line-height: 1.4; }
+.pain .tag { position: absolute; right: 24px; top: 24px; font-family: var(--font-mono); font-size: 15px; color: var(--ink-3); }
+.hint { font-size: 19px; color: var(--ink-3); margin-top: 6px; font-style: italic; }
+
+.rc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.rc {
+    background: var(--paper); border-left: 5px solid var(--ink); padding: 22px 28px 22px; min-height: 236px;
+    display: flex; flex-direction: column; transition: opacity .4s, transform .4s var(--ease), border-color .4s, background .4s;
+}
+.rc .n { font-family: var(--font-mono); font-size: 16px; color: var(--ink-3); letter-spacing: .1em; }
+.rc .t { font-size: 28px; font-weight: 600; margin-top: 10px; line-height: 1.25; }
+.rc .ev { margin-top: auto; padding-top: 18px; border-top: 1px dashed var(--rule); }
+.rc .ev .big { font-family: var(--font-display); font-size: 58px; line-height: 1; color: var(--alert); }
+.rc .ev .cap { font-size: 19px; color: var(--ink-2); margin-top: 6px; line-height: 1.35; }
+.rc-grid.filtering .rc { opacity: .28; }
+.rc-grid.filtering .rc.hit { opacity: 1; border-color: var(--alert); background: #fff; transform: translateY(-6px); }
+
+/* ===========================================
+   SLIDE 3 — PROPOSED SOLUTION
+   Toggle View client / View internal memperlihatkan role-based visibility.
+   =========================================== */
+.s3 .head { display: flex; justify-content: space-between; align-items: flex-end; }
+.s3 h2 { font-size: 72px; }
+.toggle { display: inline-flex; border: 1.5px solid var(--ink); background: var(--paper); padding: 5px; gap: 4px; }
+.toggle button {
+    font: 600 19px var(--font-body); border: none; background: transparent; padding: 14px 26px; cursor: pointer; color: var(--ink-2);
+    display: flex; align-items: center; gap: 10px; transition: background .3s, color .3s;
+}
+.toggle button .dot { width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+.toggle button[data-v="client"].on { background: var(--client); color: #fff; }
+.toggle button[data-v="internal"].on { background: var(--internal); color: #fff; }
+
+.s3 .body { display: grid; grid-template-columns: 1080px 1fr; gap: 56px; margin-top: 34px; flex: 1; }
+.mock { background: #fff; border: 1.5px solid var(--ink); box-shadow: 10px 10px 0 var(--ink); display: flex; flex-direction: column; overflow: hidden; height: 740px; }
+.mock .bar { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; border-bottom: 1.5px solid var(--ink); font-family: var(--font-mono); font-size: 15px; letter-spacing: .08em; text-transform: uppercase; }
+.mock .bar .role { padding: 4px 12px; color: #fff; background: var(--internal); transition: background .3s; }
+.mock[data-view="client"] .bar .role { background: var(--client); }
+.row { display: grid; align-items: center; padding: 0 24px; }
+.row.epic { grid-template-columns: 110px 1fr; padding-top: 18px; padding-bottom: 14px; background: var(--slide-bg); }
+.lvl-tag { font-family: var(--font-mono); font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.row.epic .name { font-size: 22px; font-weight: 600; }
+.row.wp { grid-template-columns: 110px 1fr auto; padding-top: 14px; padding-bottom: 14px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--client-soft); }
+.row.wp .name { font-size: 25px; font-weight: 700; }
+.row.wp .sp { font-family: var(--font-display); font-size: 46px; color: var(--client); line-height: 1; }
+.row.wp .sp small { font-family: var(--font-mono); font-size: 16px; margin-left: 6px; }
+.wp-meta { grid-column: 2 / 4; display: flex; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.chip { font-family: var(--font-mono); font-size: 14px; padding: 5px 10px; border: 1px solid var(--client); color: var(--client); background: #fff; }
+
+/* Bagian internal: task + timesheet. Collapse di view client. */
+.internal-zone { overflow: hidden; transition: max-height .7s var(--ease), opacity .5s; max-height: 520px; opacity: 1; }
+.mock[data-view="client"] .internal-zone { max-height: 0; opacity: 0; }
+.tasks { padding: 4px 24px 0; }
+.trow { display: grid; grid-template-columns: 110px 1fr 120px 270px; align-items: center; height: 44px; border-bottom: 1px dashed var(--rule); font-size: 19px; }
+.trow.h { height: 40px; font-family: var(--font-mono); font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--rule); }
+.trow .who { font-size: 16px; color: var(--ink-2); }
+.trow .unp { font-family: var(--font-mono); font-size: 12px; color: #fff; background: var(--internal); padding: 2px 6px; margin-left: 8px; vertical-align: 2px; }
+.bars { position: relative; height: 26px; }
+.bars .e, .bars .a { position: absolute; left: 0; height: 10px; width: 0; transition: width 1s var(--ease); }
+.bars .e { top: 2px; background: var(--rule); }
+.bars .a { top: 14px; background: var(--internal); }
+.bars .v { position: absolute; right: 0; top: 0; font-family: var(--font-mono); font-size: 15px; color: var(--ink-2); }
+.totals { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: var(--internal-soft); margin-top: 8px; }
+.totals .k { font-family: var(--font-mono); font-size: 14px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.totals .val { font-family: var(--font-display); font-size: 34px; line-height: 1.05; }
+.totals .val small { font-family: var(--font-mono); font-size: 16px; color: var(--ink-2); }
+.client-note { overflow: hidden; max-height: 0; opacity: 0; transition: max-height .7s var(--ease), opacity .5s .15s; }
+.mock[data-view="client"] .client-note { max-height: 400px; opacity: 1; }
+.client-note div { margin: 28px 24px; padding: 28px 30px; border: 1.5px dashed var(--client); color: var(--client); font-size: 23px; line-height: 1.5; }
+.client-note b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 40px; margin-bottom: 8px; color: var(--ink); }
+.mock .legend { margin-top: auto; padding: 12px 24px; border-top: 1px solid var(--rule); font-family: var(--font-mono); font-size: 14px; color: var(--ink-3); display: flex; gap: 26px; }
+
+.changes { display: flex; flex-direction: column; }
+.change { display: grid; grid-template-columns: 56px 1fr; gap: 6px 14px; padding: 18px 0; border-bottom: 1px solid var(--rule); }
+.change .i { grid-row: span 2; font-family: var(--font-display); font-size: 44px; color: var(--internal); line-height: 1; }
+.change .t { font-size: 24px; font-weight: 600; line-height: 1.25; }
+.change .d { font-size: 18px; color: var(--ink-2); line-height: 1.4; }
+.rule-box { margin-top: 26px; background: var(--ink); color: #fff; padding: 24px 28px; }
+.rule-box .k { font-family: var(--font-mono); font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: #9fd6c8; }
+.rule-box .f { font-family: var(--font-mono); font-size: 21px; margin-top: 10px; line-height: 1.45; }
+
+/* ===========================================
+   SLIDE 4 — ROADMAP
+   Klik fase atau langkah untuk melihat detail.
+   =========================================== */
+.timeline { position: relative; margin-top: 56px; display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.timeline .track { position: absolute; left: 0; right: 0; top: 34px; height: 3px; background: var(--rule); }
+.timeline .fill { position: absolute; left: 0; top: 34px; height: 3px; width: 0; background: var(--ink); transition: width 1.6s var(--ease) .4s; }
+.slide.visible .timeline .fill { width: 100%; }
+.phase { position: relative; padding-right: 50px; }
+.phase .when { font-family: var(--font-mono); font-size: 20px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; }
+.phase .node { width: 22px; height: 22px; border-radius: 50%; background: var(--slide-bg); border: 3px solid var(--ink); margin: 14px 0 26px; position: relative; z-index: 1; }
+.phase.p2 .node { background: var(--ink); }
+.now { position: absolute; top: 4px; left: 320px; z-index: 2; text-align: center; font-family: var(--font-mono); font-size: 14px; color: var(--alert); letter-spacing: .08em; text-transform: uppercase; }
+.now i { display: block; width: 3px; height: 32px; background: var(--alert); margin: 6px auto 0; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+.phase-card { background: var(--paper); border: 1.5px solid var(--ink); padding: 34px 38px; height: 330px; }
+.phase.p1 .phase-card { box-shadow: 8px 8px 0 var(--internal); }
+.phase.p2 .phase-card { box-shadow: 8px 8px 0 var(--client); }
+.phase-card h3 { font-family: var(--font-display); font-weight: 400; font-size: 46px; line-height: 1.05; }
+.phase-card .cond { font-size: 22px; color: var(--ink-2); margin-top: 10px; line-height: 1.4; }
+.phase-card ul { list-style: none; margin-top: 18px; }
+.phase-card li { font-size: 21px; line-height: 1.4; padding-left: 26px; position: relative; margin-bottom: 8px; }
+.phase-card li::before { content: "→"; position: absolute; left: 0; color: var(--ink-3); }
+
+.steps-wrap { margin-top: 48px; }
+.steps { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
+.step {
+    font: inherit; color: inherit; text-align: left; cursor: pointer; background: transparent; border: none; border-top: 3px solid var(--rule);
+    padding: 16px 6px 0 0; transition: border-color .3s;
+}
+.step .n { font-family: var(--font-mono); font-size: 15px; color: var(--ink-3); }
+.step .t { font-size: 20px; font-weight: 600; margin-top: 6px; line-height: 1.3; }
+.step:hover { border-color: var(--ink-2); }
+.step.on { border-color: var(--internal); }
+.step.on .n { color: var(--internal); }
+.step-detail { margin-top: 28px; min-height: 64px; font-size: 25px; line-height: 1.45; color: var(--ink-2); border-left: 4px solid var(--internal); padding: 6px 0 6px 22px; }
+.step-detail b { color: var(--ink); }
+
+/* ===========================================
+   SLIDE 5 — PENUTUP
+   Checklist open questions (status tersimpan per viewer).
+   =========================================== */
+.s5 .frame { flex-direction: row; gap: 90px; }
+.s5 .left { flex: 1 1 0; display: flex; flex-direction: column; }
+.s5 blockquote { font-family: var(--font-display); font-size: 104px; line-height: 1.0; margin-top: 40px; letter-spacing: -0.015em; }
+.s5 blockquote em { color: var(--client); }
+.s5 blockquote .strike { position: relative; color: var(--ink-3); }
+.s5 blockquote .strike::after { content: ""; position: absolute; left: -4px; right: -4px; top: 55%; height: 6px; background: var(--internal); transform: scaleX(0); transform-origin: left; transition: transform .8s var(--ease) 1.1s; }
+.slide.visible blockquote .strike::after { transform: scaleX(1); }
+.principles { margin-top: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; margin-bottom: 40px; }
+.principles div { border-top: 1.5px solid var(--ink); padding-top: 16px; font-size: 22px; line-height: 1.4; color: var(--ink-2); }
+.principles b { display: block; font-family: var(--font-mono); font-size: 15px; color: var(--ink); letter-spacing: .1em; margin-bottom: 8px; }
+
+.s5 .right { width: 720px; background: var(--paper); border: 1.5px solid var(--ink); padding: 36px 40px; display: flex; flex-direction: column; margin-bottom: 30px; }
+.s5 .right h3 { font-family: var(--font-display); font-weight: 400; font-size: 46px; }
+.s5 .right .sub { font-size: 19px; color: var(--ink-2); margin-top: 4px; display: flex; justify-content: space-between; }
+.s5 .right .sub .cnt { font-family: var(--font-mono); color: var(--client); }
+.q { display: grid; grid-template-columns: 34px 1fr; gap: 18px; align-items: start; padding: 19px 0; border-bottom: 1px dashed var(--rule); cursor: pointer; font-size: 23px; line-height: 1.4; user-select: none; }
+.q:first-of-type { margin-top: 14px; }
+.q .box { width: 28px; height: 28px; border: 2px solid var(--ink); margin-top: 1px; display: grid; place-items: center; transition: background .2s; }
+.q .box::after { content: "✓"; color: #fff; font-size: 18px; opacity: 0; }
+.q.done .box { background: var(--client); border-color: var(--client); }
+.q.done .box::after { opacity: 1; }
+.q.done span { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--client); }
+
+/* ===========================================
+   DECK CHROME (di luar stage): progress, nomor, nav
+   =========================================== */
+.progress { position: fixed; top: 0; left: 0; height: 4px; background: var(--internal); z-index: 1000; transition: width .5s var(--ease); }
+.deck-controls { display: flex; align-items: center; gap: 14px; background: rgba(22,32,46,.88); color: #fff; padding: 8px 14px; border-radius: 999px; font-family: var(--font-mono); font-size: 13px; opacity: .25; transition: opacity .3s; }
+.deck-controls:hover { opacity: 1; }
+.deck-controls button { background: none; border: none; color: #fff; cursor: pointer; font-size: 16px; padding: 4px 8px; }
+.dots { display: flex; gap: 8px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.35); cursor: pointer; }
+.dots i.on { background: #fff; }
+
+/* ===========================================
+   INLINE EDITING (tekan E atau hover pojok kiri atas)
+   =========================================== */
+.edit-hotzone { position: fixed; top: 0; left: 0; width: 80px; height: 80px; z-index: 10000; cursor: pointer; }
+.edit-toggle { position: fixed; top: 18px; left: 18px; z-index: 10001; border: none; border-radius: 999px; background: var(--ink); color: #fff; font: 600 13px var(--font-mono); padding: 10px 14px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .3s; }
+.edit-toggle.show, .edit-toggle.active { opacity: 1; pointer-events: auto; }
+.edit-toggle.active { background: var(--internal); }
+body.editing [data-editable] { outline: 1px dashed rgba(180,88,27,.5); outline-offset: 4px; }
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<div class="edit-hotzone" id="editHotzone"></div>
+<button class="edit-toggle" id="editToggle" title="Edit mode (E)">EDIT · E</button>
+
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<!-- =========================================================
+     SLIDE 1 — TITLE
+     ========================================================= -->
+<section class="slide s1" aria-label="Judul">
+  <div class="frame">
+    <div class="left">
+      <div class="kicker reveal" style="--d:0"><span class="line"></span><span data-editable>Proposed Solution · Dashboard WBS</span></div>
+      <h1 class="reveal" style="--d:1" data-editable>Restrukturisasi Work Package <em>&amp;</em> Timesheet</h1>
+      <p class="sub reveal" style="--d:2" data-editable>Pendekatan hybrid: <b>story point untuk penagihan ke client</b>, <b>jam untuk kendali internal</b>, dengan transisi bertahap dari Taiga ke dashboard.</p>
+      <div class="facts reveal" style="--d:3">
+        <div><strong>40 SP</strong><small>target per sprint</small></div>
+        <div><strong>Rp 3 jt</strong><small>per SP (40 SP = Rp 120 jt)</small></div>
+        <div><strong>Jan 2027</strong><small>semua aktivitas di dashboard</small></div>
+      </div>
+      <div class="meta reveal" style="--d:4">
+        <div><span>Pemilik</span><b data-editable>Ridla</b> · Project Management</div>
+        <div><span>Tanggal</span><span style="font-family:var(--font-body);font-size:22px;letter-spacing:0;text-transform:none;color:var(--ink-2);display:inline" data-editable>2 Desember 2026</span></div>
+      </div>
+    </div>
+    <div class="right">
+      <div class="stack">
+        <div class="lvl"><b>Epic</b><i>kelompok output</i></div>
+        <div class="lvl"><b>Work Package</b><i>SP · status · bukti</i></div>
+        <div class="lvl"><b>Task</b><i>estimasi jam · assignee</i></div>
+        <div class="lvl"><b>Timesheet</b><i>actual jam harian</i></div>
+        <div class="bracket c"><span>Dilihat client</span></div>
+        <div class="bracket n"><span>Internal</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="slide-foot"><span>Restrukturisasi WP &amp; Timesheet</span><span>01 / 05</span></div>
+</section>
+
+<!-- =========================================================
+     SLIDE 2 — PAIN POINTS & ROOT CAUSES
+     ========================================================= -->
+<section class="slide s2" aria-label="Pain points dan root causes">
+  <div class="frame">
+    <div class="kicker reveal"><span class="num">02</span><span class="line"></span>Kondisi saat ini</div>
+    <h2 class="reveal" style="--d:1" data-editable>WP dipakai untuk <em>menagih</em> sekaligus mencatat jam.</h2>
+    <p class="lede reveal" style="--d:2" data-editable>Dashboard WBS berhenti di level work package, dan setiap talent mencatat jam langsung ke WP. Padahal WP adalah unit penagihan ke client.</p>
+
+    <div class="body">
+      <div class="reveal" style="--d:3">
+        <div class="col-label"><span>Pain points</span><span>3</span></div>
+        <button class="pain" data-rc="1,2"><span class="tag">P1</span><div class="t">Kolaborasi terhambat</div><div class="d">WP terpaksa dipecah per orang agar tiap talent bisa mencatat.</div></button>
+        <button class="pain" data-rc="3,4"><span class="tag">P2</span><div class="t">Estimasi jam tidak realistis</div><div class="d">Konversi tetap 1 SP = 2 jam membuat actual hampir selalu terlihat overrun.</div></button>
+        <button class="pain" data-rc="1,2"><span class="tag">P3</span><div class="t">Jam ikut terbaca di baris tagihan</div><div class="d">Actual man-hour menempel pada WP, unit yang ditagih ke client.</div></button>
+        <div class="hint">Klik pain point untuk menyorot akar masalahnya.</div>
+      </div>
+
+      <div class="reveal" style="--d:4">
+        <div class="col-label"><span>Root causes · bukti dari Sprint 42</span><span>4</span></div>
+        <div class="rc-grid" id="rcGrid">
+          <div class="rc" data-id="1"><div class="n">RC1</div><div class="t">Tidak ada level task di bawah WP</div>
+            <div class="ev"><div class="big mono" style="font-size:30px;font-family:var(--font-mono);color:var(--ink)">Epic → Story → WP</div><div class="cap">Struktur berhenti di WP; logging dilakukan di level terbawah ini.</div></div></div>
+          <div class="rc" data-id="2"><div class="n">RC2</div><div class="t">Logging per orang per WP</div>
+            <div class="ev"><div class="big">3 × 0,67 SP</div><div class="cap">Popup FE dipecah menjadi tiga WP, satu per talent.</div></div></div>
+          <div class="rc" data-id="3"><div class="n">RC3</div><div class="t">Estimasi = SP × 2 untuk semua jenis pekerjaan</div>
+            <div class="ev"><div class="big">+22,7 jam</div><div class="cap">Estimasi 1,3 jam vs actual 24 jam.</div></div></div>
+          <div class="rc" data-id="4"><div class="n">RC4</div><div class="t">Actual diisi sekali di akhir</div>
+            <div class="ev"><div class="big"><span class="count" data-to="19">0</span> / 20</div><div class="cap">WP di Sprint 42 belum dicatat actual-nya.</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="slide-foot"><span>Pain points &amp; root causes</span><span>02 / 05</span></div>
+</section>
+
+<!-- =========================================================
+     SLIDE 3 — PROPOSED SOLUTION
+     ========================================================= -->
+<section class="slide s3" aria-label="Proposed solution">
+  <div class="frame">
+    <div class="kicker reveal"><span class="num">03</span><span class="line"></span>Proposed solution</div>
+    <div class="head">
+      <h2 class="reveal" style="--d:1" data-editable>Epic → WP → <em>Task</em> → Timesheet</h2>
+      <div class="toggle reveal" style="--d:2" role="tablist" aria-label="Pilih view">
+        <button data-v="client"><span class="dot"></span>View client</button>
+        <button data-v="internal" class="on"><span class="dot"></span>View internal</button>
+      </div>
+    </div>
+
+    <div class="body">
+      <!-- Mock dashboard memakai contoh §7.2 (ilustrasi) -->
+      <div class="mock reveal" style="--d:3" id="mock" data-view="internal">
+        <div class="bar"><span>Contoh · BE Get Latest AI Status Verifikasi Corpo</span><span class="role" id="roleTag">Role: PM</span></div>
+        <div class="row epic"><span class="lvl-tag">Epic</span><span class="name">BO Corporate – Get latest status AI verifikasi</span></div>
+        <div class="row wp">
+          <span class="lvl-tag">WP</span><span class="name">BE Get Latest AI Status Verifikasi Corpo</span>
+          <span class="sp">6<small>SP</small></span>
+          <div class="wp-meta"><span class="chip">owner WP memutuskan Done</span><span class="chip">validation link wajib saat Done</span></div>
+        </div>
+        <div class="internal-zone">
+          <div class="tasks">
+            <div class="trow h"><span>Level</span><span>Task</span><span>Talent</span><span>Estimasi ▮ · Actual ▮ (jam)</span></div>
+            <div class="trow"><span class="lvl-tag">Task</span><span>Membuat API get status verifikasi</span><span class="who">Charlos</span><span class="bars" data-e="6" data-a="7"></span></div>
+            <div class="trow"><span class="lvl-tag">Task</span><span>Logic verifikasi &amp; update status</span><span class="who">Charlos</span><span class="bars" data-e="8" data-a="10"></span></div>
+            <div class="trow"><span class="lvl-tag">Task</span><span>Unit test</span><span class="who">Charlos</span><span class="bars" data-e="3" data-a="3"></span></div>
+            <div class="trow"><span class="lvl-tag">Task</span><span>Integrasi &amp; handover ke QA</span><span class="who">Charlos</span><span class="bars" data-e="2" data-a="2"></span></div>
+            <div class="trow"><span class="lvl-tag">Task</span><span>Code review</span><span class="who">Rifqie</span><span class="bars" data-e="2" data-a="2"></span></div>
+            <div class="trow"><span class="lvl-tag">Task</span><span>Rework: perubahan rule status<span class="unp">UNPLANNED</span></span><span class="who">Charlos</span><span class="bars" data-e="0" data-a="2"></span></div>
+          </div>
+          <div class="totals">
+            <div><div class="k">Planned</div><div class="val">21 <small>jam</small></div></div>
+            <div><div class="k">Actual (Σ timesheet)</div><div class="val">26 <small>jam</small></div></div>
+            <div><div class="k">Variance</div><div class="val">124% <small>· alarm &gt; 150%: tidak</small></div></div>
+            <div><div class="k">Cross-check</div><div class="val">21 <small>jam (6 SP × 3,5)</small></div></div>
+          </div>
+        </div>
+        <div class="client-note"><div><b>Client hanya melihat output.</b>Epic, WP, SP, status, % progres, dan validation link. Task, jam, ratecard, biaya, dan margin tidak dikirim oleh endpoint client (role-based visibility, bukan sekadar kolom disembunyikan).</div></div>
+        <div class="legend"><span>Progres internal 25/75:</span><span>To Do 0%</span><span>In Progress 25%</span><span>Done 100%</span></div>
+      </div>
+
+      <div class="changes">
+        <div class="change reveal-x" style="--d:1"><span class="i">a</span><span class="t">Task dirinci di awal sprint</span><span class="d">Estimasi jam bottom-up oleh yang mengerjakan. Task setelah sprint mulai otomatis ditandai unplanned.</span></div>
+        <div class="change reveal-x" style="--d:2"><span class="i">b</span><span class="t">Timesheet harian di-anchor ke task</span><span class="d">Form A untuk talent: tanpa menampilkan estimasi, plus sinyal % progres.</span></div>
+        <div class="change reveal-x" style="--d:3"><span class="i">c</span><span class="t">Status WP hanya oleh owner WP</span><span class="d">Form B: status dan validation link; WP tidak lagi dipecah per orang.</span></div>
+        <div class="change reveal-x" style="--d:4"><span class="i">d</span><span class="t">Konversi 1 SP = 2 jam dihapus</span><span class="d">Diganti historis jam/SP per functional team sebagai cek silang dan faktor koreksi.</span></div>
+        <div class="rule-box reveal-x" style="--d:5"><div class="k">Basis penagihan (R1)</div><div class="f">SP tertagih = Σ SP WP DONE<br>dengan ≥ 1 validation link</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="slide-foot"><span>Proposed solution · contoh angka bersifat ilustrasi</span><span>03 / 05</span></div>
+</section>
+
+<!-- =========================================================
+     SLIDE 4 — ROADMAP
+     ========================================================= -->
+<section class="slide s4" aria-label="Roadmap">
+  <div class="frame">
+    <div class="kicker reveal"><span class="num">04</span><span class="line"></span>Roadmap</div>
+    <h2 class="reveal" style="--d:1" data-editable>Hybrid dulu di Taiga, lalu <em>satu platform</em>.</h2>
+
+    <div class="timeline reveal" style="--d:2">
+      <div class="track"></div><div class="fill"></div>
+      <div class="now">Handover · 2 Des 2026<i></i></div>
+      <div class="phase p1">
+        <div class="when">Nov – Des 2026</div><div class="node"></div>
+        <div class="phase-card">
+          <h3>Tim tetap di Taiga</h3>
+          <div class="cond">Dashboard sync dari Taiga.</div>
+          <ul>
+            <li>Mapping Taiga → Epic, WP, Task, timesheet (dari time-tracking/worklog)</li>
+            <li>Struktur baru diterapkan di Taiga</li>
+            <li>Mulai kumpulkan actual per task</li>
+          </ul>
+        </div>
+      </div>
+      <div class="phase p2" style="padding-right:0;padding-left:50px">
+        <div class="when">Januari 2027</div><div class="node"></div>
+        <div class="phase-card">
+          <h3>Semua aktivitas di dashboard</h3>
+          <div class="cond">Taiga dinonaktifkan atau hanya arsip.</div>
+          <ul>
+            <li>Form A &amp; B, sprint planning, capacity view</li>
+            <li>View client terpisah</li>
+            <li>Perhitungan historis per functional team</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="steps-wrap reveal" style="--d:4">
+      <div class="col-label"><span>Urutan langkah teknis · klik untuk detail</span><span>7</span></div>
+      <div class="steps" id="steps">
+        <button class="step on" data-k="0"><div class="n">01</div><div class="t">Audit codebase</div></button>
+        <button class="step" data-k="1"><div class="n">02</div><div class="t">Migrasi skema</div></button>
+        <button class="step" data-k="2"><div class="n">03</div><div class="t">Migrasi data lama</div></button>
+        <button class="step" data-k="3"><div class="n">04</div><div class="t">Sinkronisasi Taiga</div></button>
+        <button class="step" data-k="4"><div class="n">05</div><div class="t">Service perhitungan</div></button>
+        <button class="step" data-k="5"><div class="n">06</div><div class="t">UI</div></button>
+        <button class="step" data-k="6"><div class="n">07</div><div class="t">Hapus “≈ jam”</div></button>
+      </div>
+      <div class="step-detail" id="stepDetail"></div>
+    </div>
+  </div>
+  <div class="slide-foot"><span>Roadmap (plan)</span><span>04 / 05</span></div>
+</section>
+
+<!-- =========================================================
+     SLIDE 5 — PENUTUP
+     ========================================================= -->
+<section class="slide s5" aria-label="Penutup">
+  <div class="frame">
+    <div class="left">
+      <div class="kicker reveal"><span class="num">05</span><span class="line"></span>Penutup</div>
+      <blockquote class="reveal" style="--d:1" data-editable>Client membeli <em>output</em>,<br>bukan <span class="strike">jam</span>.</blockquote>
+      <div class="principles">
+        <div class="reveal" style="--d:3"><b>01 · SATU OUTPUT = SATU WP</b>Berapa pun jumlah orangnya. Pembagian kerja di level task.</div>
+        <div class="reveal" style="--d:4"><b>02 · JAM = URUSAN INTERNAL</b>Estimasi dan actual tidak pernah tampil di view client.</div>
+        <div class="reveal" style="--d:5"><b>03 · TAGIH YANG DONE</b>Hanya WP Done dengan validation link yang ditagih.</div>
+      </div>
+    </div>
+    <div class="right reveal-x" style="--d:2">
+      <h3>Perlu konfirmasi</h3>
+      <div class="sub"><span>Open questions sebelum eksekusi</span><span class="cnt" id="qCount">0 / 7</span></div>
+      <div class="q" data-q="1"><i class="box"></i><span>Letak acceptance criteria setelah story dihapus: deskripsi WP atau epic?</span></div>
+      <div class="q" data-q="2"><i class="box"></i><span>Apakah kontrak/SOW mengizinkan actual jam tidak dilaporkan ke client?</span></div>
+      <div class="q" data-q="3"><i class="box"></i><span>Data Taiga yang tersedia via API: worklog, custom field SP, assignee.</span></div>
+      <div class="q" data-q="4"><i class="box"></i><span>Stack teknologi dan lokasi repo dashboard.</span></div>
+      <div class="q" data-q="5"><i class="box"></i><span>Sumber ratecard &amp; alokasi talent, serta siapa yang boleh melihat.</span></div>
+      <div class="q" data-q="6"><i class="box"></i><span>Ambang alarm variance (1,5×) dan beda cross-check (30%).</span></div>
+      <div class="q" data-q="7"><i class="box"></i><span>WP lama yang dipecah per orang: digabung otomatis atau manual?</span></div>
+    </div>
+  </div>
+  <div class="slide-foot"><span>Terima kasih</span><span>05 / 05</span></div>
+</section>
+
+</main>
+</div>
+
+<nav class="deck-controls" aria-label="Navigasi slide">
+  <button id="prevBtn" aria-label="Slide sebelumnya">←</button>
+  <div class="dots" id="dots"></div>
+  <span id="pageNum">1 / 5</span>
+  <button id="nextBtn" aria-label="Slide berikutnya">→</button>
+</nav>
+
+<script>
+/* ===========================================
+   SAFE STORAGE — localStorage bisa tidak tersedia (private mode, dll.)
+   =========================================== */
+const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+
+/* ===========================================
+   SLIDE PRESENTATION CONTROLLER
+   Keyboard (← → Space PgUp PgDn Home End), swipe, wheel, dots.
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = [...document.querySelectorAll('.slide')];
+        this.stage = document.getElementById('deckStage');
+        this.current = 0;
+        this.wheelLock = false;
+        this.buildDots();
+        this.setupStageScale();
+        this.setupNav();
+        const start = parseInt((location.hash || '').replace('#', ''), 10);
+        this.show(Number.isFinite(start) ? start - 1 : 0);
+    }
+    setupStageScale() {
+        const scale = () => {
+            const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+            const x = (innerWidth - 1920 * f) / 2, y = (innerHeight - 1080 * f) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${f})`;
+        };
+        scale(); addEventListener('resize', scale);
+    }
+    buildDots() {
+        const dots = document.getElementById('dots');
+        this.slides.forEach((_, i) => { const d = document.createElement('i'); d.onclick = () => this.show(i); dots.appendChild(d); });
+        this.dots = [...dots.children];
+    }
+    setupNav() {
+        document.addEventListener('keydown', e => {
+            if (editor.isActive) return;
+            if (['ArrowRight', 'ArrowDown', ' ', 'PageDown'].includes(e.key)) { e.preventDefault(); this.show(this.current + 1); }
+            if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.show(this.current - 1); }
+            if (e.key === 'Home') this.show(0);
+            if (e.key === 'End') this.show(this.slides.length - 1);
+        });
+        let sx = 0;
+        addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+        addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) this.show(this.current + (dx < 0 ? 1 : -1)); });
+        addEventListener('wheel', e => {
+            if (this.wheelLock || Math.abs(e.deltaY) < 30 || editor.isActive) return;
+            this.wheelLock = true; setTimeout(() => this.wheelLock = false, 900);
+            this.show(this.current + (e.deltaY > 0 ? 1 : -1));
+        }, { passive: true });
+        document.getElementById('prevBtn').onclick = () => this.show(this.current - 1);
+        document.getElementById('nextBtn').onclick = () => this.show(this.current + 1);
+    }
+    show(i) {
+        this.current = Math.max(0, Math.min(i, this.slides.length - 1));
+        this.slides.forEach((s, k) => { s.classList.toggle('active', k === this.current); s.classList.toggle('visible', k === this.current); });
+        this.dots.forEach((d, k) => d.classList.toggle('on', k === this.current));
+        document.getElementById('pageNum').textContent = `${this.current + 1} / ${this.slides.length}`;
+        document.getElementById('progress').style.width = `${(this.current + 1) / this.slides.length * 100}%`;
+        history.replaceState(null, '', '#' + (this.current + 1));
+        onEnter(this.current);
+    }
+}
+
+/* ===========================================
+   PER-SLIDE ENTER HOOKS (counter & bar animation)
+   =========================================== */
+function onEnter(idx) {
+    if (idx === 1) {
+        document.querySelectorAll('.count').forEach(el => {
+            const to = +el.dataset.to, t0 = performance.now();
+            const tick = now => { const p = Math.min((now - t0) / 1200, 1); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(tick); };
+            el.textContent = 0; setTimeout(() => requestAnimationFrame(tick), 700);
+        });
+    }
+    if (idx === 2) animateBars();
+}
+
+/* ===========================================
+   SLIDE 2 — pain point → root cause filter
+   =========================================== */
+const rcGrid = document.getElementById('rcGrid');
+document.querySelectorAll('.pain').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const wasOn = btn.classList.contains('on');
+        document.querySelectorAll('.pain').forEach(b => b.classList.remove('on'));
+        rcGrid.querySelectorAll('.rc').forEach(r => r.classList.remove('hit'));
+        if (wasOn) { rcGrid.classList.remove('filtering'); return; }
+        btn.classList.add('on'); rcGrid.classList.add('filtering');
+        btn.dataset.rc.split(',').forEach(id => rcGrid.querySelector(`.rc[data-id="${id}"]`).classList.add('hit'));
+    });
+});
+
+/* ===========================================
+   SLIDE 3 — view toggle + bar chart estimasi vs actual
+   =========================================== */
+const mock = document.getElementById('mock');
+const MAX_H = 10; // jam terbesar di contoh
+document.querySelectorAll('.bars').forEach(b => {
+    b.innerHTML = `<i class="e"></i><i class="a"></i><span class="v">${+b.dataset.e ? b.dataset.e : '—'} · ${b.dataset.a}</span>`;
+});
+function animateBars() {
+    document.querySelectorAll('.bars').forEach(b => {
+        const e = b.querySelector('.e'), a = b.querySelector('.a');
+        e.style.width = a.style.width = '0';
+        setTimeout(() => { e.style.width = (b.dataset.e / MAX_H * 72) + '%'; a.style.width = (b.dataset.a / MAX_H * 72) + '%'; }, 500);
+    });
+}
+document.querySelectorAll('.toggle button').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.toggle button').forEach(b => b.classList.toggle('on', b === btn));
+        mock.dataset.view = btn.dataset.v;
+        document.getElementById('roleTag').textContent = btn.dataset.v === 'client' ? 'Role: Client' : 'Role: PM';
+        if (btn.dataset.v === 'internal') animateBars();
+    });
+});
+
+/* ===========================================
+   SLIDE 4 — detail langkah teknis
+   =========================================== */
+const STEPS = [
+    '<b>Audit codebase dashboard:</b> model data saat ini (Sprint/Epic/Story/WP/worklog) dan integrasi Taiga.',
+    '<b>Rancang migrasi skema:</b> tambah Task, pindahkan worklog dari WP ke Task, tambah team, ownerId, validationLinks, isUnplanned, ratecard &amp; alokasi talent.',
+    '<b>Migrasi data lama:</b> setiap WP lama mendapat 1 task default “Pekerjaan utama”; WP pecahan per orang (mis. 3 × 0,67 SP) ditandai untuk digabung manual.',
+    '<b>Sinkronisasi Taiga:</b> user story/task Taiga → WP/Task; worklog Taiga → TimesheetEntry.',
+    '<b>Service perhitungan:</b> planned/actual/variance, capacity, historis per functional team, biaya &amp; margin, dengan unit test dari data contoh.',
+    '<b>UI:</b> sprint planning + capacity → Form A (timesheet) → Form B (update WP) → view client vs internal.',
+    '<b>Bersih-bersih:</b> hapus semua tampilan “≈ jam” dan konversi SP × 2.'
+];
+const stepDetail = document.getElementById('stepDetail');
+const setStep = k => {
+    document.querySelectorAll('.step').forEach(s => s.classList.toggle('on', +s.dataset.k === k));
+    stepDetail.innerHTML = STEPS[k];
+};
+document.querySelectorAll('.step').forEach(s => s.addEventListener('click', () => setStep(+s.dataset.k)));
+setStep(0);
+
+/* ===========================================
+   SLIDE 5 — checklist open questions (disimpan per viewer)
+   =========================================== */
+const qKey = 'wp-deck-questions';
+let doneQ = new Set(JSON.parse(store.get(qKey) || '[]'));
+const renderQ = () => {
+    document.querySelectorAll('.q').forEach(q => q.classList.toggle('done', doneQ.has(q.dataset.q)));
+    document.getElementById('qCount').textContent = `${doneQ.size} / 7 terjawab`;
+};
+document.querySelectorAll('.q').forEach(q => q.addEventListener('click', () => {
+    doneQ.has(q.dataset.q) ? doneQ.delete(q.dataset.q) : doneQ.add(q.dataset.q);
+    store.set(qKey, JSON.stringify([...doneQ])); renderQ();
+}));
+renderQ();
+
+/* ===========================================
+   INLINE EDITOR — tekan E (atau hover pojok kiri atas), klik teks untuk edit.
+   Perubahan disimpan ke localStorage; Ctrl/Cmd+S mengunduh HTML.
+   =========================================== */
+const editor = {
+    isActive: false,
+    key: 'wp-deck-edits',
+    els: [...document.querySelectorAll('[data-editable]')],
+    init() {
+        const saved = JSON.parse(store.get(this.key) || '{}');
+        this.els.forEach((el, i) => { if (saved[i] != null) el.innerHTML = saved[i]; el.addEventListener('input', () => this.save()); });
+    },
+    save() { const o = {}; this.els.forEach((el, i) => o[i] = el.innerHTML); store.set(this.key, JSON.stringify(o)); },
+    toggleEditMode() {
+        this.isActive = !this.isActive;
+        document.body.classList.toggle('editing', this.isActive);
+        this.els.forEach(el => el.contentEditable = this.isActive);
+        editToggle.classList.toggle('active', this.isActive);
+        editToggle.textContent = this.isActive ? 'SELESAI · E' : 'EDIT · E';
+    },
+    download() {
+        const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        a.download = 'deck_proposed_solution.html'; a.click();
+    }
+};
+const editToggle = document.getElementById('editToggle');
+const hotzone = document.getElementById('editHotzone');
+let hideT = null;
+editToggle.addEventListener('click', () => editor.toggleEditMode());
+hotzone.addEventListener('click', () => editor.toggleEditMode());
+hotzone.addEventListener('mouseenter', () => { clearTimeout(hideT); editToggle.classList.add('show'); });
+hotzone.addEventListener('mouseleave', () => { hideT = setTimeout(() => { if (!editor.isActive) editToggle.classList.remove('show'); }, 400); });
+editToggle.addEventListener('mouseenter', () => clearTimeout(hideT));
+editToggle.addEventListener('mouseleave', () => { hideT = setTimeout(() => { if (!editor.isActive) editToggle.classList.remove('show'); }, 400); });
+document.addEventListener('keydown', e => {
+    const typing = e.target.isContentEditable;
+    if ((e.key === 'e' || e.key === 'E') && !typing) editor.toggleEditMode();
+    if (e.key === 'Escape' && editor.isActive) editor.toggleEditMode();
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); editor.download(); }
+});
+editor.init();
+
+const deck = new SlidePresentation();
+</script>
+</body>
+</html>
