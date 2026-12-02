@@ -303,13 +303,17 @@ h2 em, h1 em { font-style: italic; color: var(--client); }
 .s5 .right h3 { font-family: var(--font-display); font-weight: 400; font-size: 46px; }
 .s5 .right .sub { font-size: 19px; color: var(--ink-2); margin-top: 4px; display: flex; justify-content: space-between; }
 .s5 .right .sub .cnt { font-family: var(--font-mono); color: var(--client); }
-.q { display: grid; grid-template-columns: 34px 1fr; gap: 18px; align-items: start; padding: 19px 0; border-bottom: 1px dashed var(--rule); cursor: pointer; font-size: 23px; line-height: 1.4; user-select: none; }
-.q:first-of-type { margin-top: 14px; }
-.q .box { width: 28px; height: 28px; border: 2px solid var(--ink); margin-top: 1px; display: grid; place-items: center; transition: background .2s; }
+.q { display: grid; grid-template-columns: 34px 1fr; gap: 20px; align-items: start; padding: 34px 0; border-bottom: 1px dashed var(--rule); cursor: pointer; font-size: 23px; line-height: 1.4; user-select: none; }
+.q:first-of-type { margin-top: 18px; }
+.q:last-of-type { border-bottom: none; }
+.s5 .right .q { flex: 1; align-content: center; padding: 20px 0; }
+.q b { display: block; font-size: 27px; color: var(--ink); margin-bottom: 8px; }
+.q span { color: var(--ink-2); }
+.q .box { width: 28px; height: 28px; border: 2px solid var(--ink); margin-top: 4px; display: grid; place-items: center; transition: background .2s; }
 .q .box::after { content: "✓"; color: #fff; font-size: 18px; opacity: 0; }
 .q.done .box { background: var(--client); border-color: var(--client); }
 .q.done .box::after { opacity: 1; }
-.q.done span { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--client); }
+.q.done span, .q.done b { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--client); }
 
 /* ===========================================
    DECK CHROME (di luar stage): progress, nomor, nav
@@ -535,15 +539,11 @@ body.editing [data-editable] { outline: 1px dashed rgba(180,88,27,.5); outline-o
       </div>
     </div>
     <div class="right reveal-x" style="--d:2">
-      <h3>Perlu konfirmasi</h3>
-      <div class="sub"><span>Open questions sebelum eksekusi</span><span class="cnt" id="qCount">0 / 7</span></div>
-      <div class="q" data-q="1"><i class="box"></i><span>Letak acceptance criteria setelah story dihapus: deskripsi WP atau epic?</span></div>
-      <div class="q" data-q="2"><i class="box"></i><span>Apakah kontrak/SOW mengizinkan actual jam tidak dilaporkan ke client?</span></div>
-      <div class="q" data-q="3"><i class="box"></i><span>Data Taiga yang tersedia via API: worklog, custom field SP, assignee.</span></div>
-      <div class="q" data-q="4"><i class="box"></i><span>Stack teknologi dan lokasi repo dashboard.</span></div>
-      <div class="q" data-q="5"><i class="box"></i><span>Sumber ratecard &amp; alokasi talent, serta siapa yang boleh melihat.</span></div>
-      <div class="q" data-q="6"><i class="box"></i><span>Ambang alarm variance (1,5×) dan beda cross-check (30%).</span></div>
-      <div class="q" data-q="7"><i class="box"></i><span>WP lama yang dipecah per orang: digabung otomatis atau manual?</span></div>
+      <h3>Keputusan yang dibutuhkan</h3>
+      <div class="sub"><span>Perlu disepakati sebelum eksekusi</span><span class="cnt" id="qCount">0 / 3</span></div>
+      <div class="q" data-q="ac"><i class="box"></i><span><b>Letak acceptance criteria</b>Level story dihapus: acceptance criteria dan nilai bisnis dipindah ke deskripsi WP atau epic?</span></div>
+      <div class="q" data-q="thr"><i class="box"></i><span><b>Ambang peringatan</b>Alarm variance di atas 1,5× dan beda cross-check di atas 30%: dipakai apa adanya atau disesuaikan?</span></div>
+      <div class="q" data-q="merge"><i class="box"></i><span><b>WP lama yang dipecah per orang</b>Saat migrasi, digabung otomatis berdasarkan judul atau ditinjau manual?</span></div>
     </div>
   </div>
   <div class="slide-foot"><span>Terima kasih</span><span>05 / 05</span></div>
@@ -703,11 +703,11 @@ setStep(0);
 /* ===========================================
    SLIDE 5 — checklist open questions (disimpan per viewer)
    =========================================== */
-const qKey = 'wp-deck-questions';
+const qKey = 'wp-deck-decisions';
 let doneQ = new Set(JSON.parse(store.get(qKey) || '[]'));
 const renderQ = () => {
     document.querySelectorAll('.q').forEach(q => q.classList.toggle('done', doneQ.has(q.dataset.q)));
-    document.getElementById('qCount').textContent = `${doneQ.size} / 7 terjawab`;
+    document.getElementById('qCount').textContent = `${doneQ.size} / 3 disepakati`;
 };
 document.querySelectorAll('.q').forEach(q => q.addEventListener('click', () => {
     doneQ.has(q.dataset.q) ? doneQ.delete(q.dataset.q) : doneQ.add(q.dataset.q);
